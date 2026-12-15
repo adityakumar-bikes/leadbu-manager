@@ -564,7 +564,7 @@ canvas{max-height:260px}
       <div class="brand-mark">🏍️</div>
       <div class="brand-text">
         <div class="t1">Bike AOP Tracker</div>
-        <div class="t2"><span class="pill">FY27</span> Lead BU · Account P&amp;L <span class="pill" style="margin-left:4px;color:var(--accent)">v1.2.59</span> <span id="hdr-deployed" style="font-size:10px;color:var(--text3);margin-left:4px;opacity:.8">· Deployed 14/12/2026 12:55</span><span id="hdr-updated" style="font-size:10px;color:var(--text3);margin-left:2px"></span></div>
+        <div class="t2"><span class="pill">FY27</span> Lead BU · Account P&amp;L <span class="pill" style="margin-left:4px;color:var(--accent)">v1.2.60</span> <span id="hdr-deployed" style="font-size:10px;color:var(--text3);margin-left:4px;opacity:.8">· Deployed 15/12/2026 09:46</span><span id="hdr-updated" style="font-size:10px;color:var(--text3);margin-left:2px"></span></div>
       </div>
     </div>
     <div class="hdr-right">
@@ -874,7 +874,7 @@ function oemBadge(client){
 }
 
 const ACT_KEY='leadbu_actuals_fy27_v2';
-const DEPLOY_TIME='2026-12-14T12:55:15Z'; // replaced with ISO timestamp at deploy time
+const DEPLOY_TIME='2026-12-15T09:46:56Z'; // replaced with ISO timestamp at deploy time
 let ACTUALS=TARGETS.map(()=>newActualRec()); // populated by Firebase onValue
 
 function newActualRec(){
@@ -889,6 +889,7 @@ function newActualRec(){
     meta_cpl:Array(12).fill(0),      // Meta Trigger CPL (Rs/Lead)
     organic_leads:Array(12).fill(0), // Organic Leads (Lacs)
     non_ms_leads:Array(12).fill(0),  // Non-MS Leads (count)
+    other_mktg:Array(12).fill(0),    // Other marketing spend, not Google/Meta CPL x leads (Rs Lacs)
     // Legacy field kept for migration compat (now computed)
     paid_leads:Array(12).fill(0),
     mktg_cpl:Array(12).fill(0),
@@ -1175,7 +1176,7 @@ function _loadAuditForChips(){
 
 // ── Audit Panel ─────────────────────────────────────────────────────────────
 const AUDIT_FIELD_LABELS={
-  google_leads:'Google Leads',meta_leads:'Meta Leads',organic_leads:'Organic Leads',
+  google_leads:'Google Leads',meta_leads:'Meta Leads',organic_leads:'Organic Leads',other_mktg:'Other Mktg Spend',
   total_leads:'Total Leads',retails:'Retails',seats:'Seats',cc_seats:'CC Seats',
   google_cpl:'Google CPL',meta_cpl:'Meta CPL',cpl_rate:'Blended CPL',cac:'CAC',
   google_rev:'Google Revenue',meta_rev:'Meta Revenue',
@@ -1812,7 +1813,7 @@ function updateLastSaved(isoStr){
 }
 function showDeployTime(){
   const el=document.getElementById('hdr-deployed');
-  if(!el||!DEPLOY_TIME||DEPLOY_TIME==='2026-12-14T12:55:15Z')return;
+  if(!el||!DEPLOY_TIME||DEPLOY_TIME==='2026-12-15T09:46:56Z')return;
   try{
     const d=new Date(DEPLOY_TIME);
     const pad=n=>String(n).padStart(2,'0');
@@ -1980,12 +1981,13 @@ function deriveActuals(a, adType){
   const meta_cpl=a.meta_cpl||Array(12).fill(0);
   const organic_leads=a.organic_leads||Array(12).fill(0);
   const non_ms_leads=a.non_ms_leads||Array(12).fill(0);
+  const other_mktg=(a.other_mktg||Array(12).fill(0)).map(v=>+v||0); // Rs Lacs
   const paid_leads=google_leads.map((g,i)=>g+(meta_leads[i]||0));
   const tl=paid_leads.map((p,i)=>p+(organic_leads[i]||0)+(non_ms_leads[i]||0)); // absolute count
   // Mktg Cost (Rs Lacs) = CPL(Rs/lead) × Leads(absolute) / 100000
   const google_mktg=google_leads.map((g,i)=>g*(google_cpl[i]||0)/100000);
   const meta_mktg=meta_leads.map((m,i)=>m*(meta_cpl[i]||0)/100000);
-  const mc2=google_mktg.map((g,i)=>g+(meta_mktg[i]||0));
+  const mc2=google_mktg.map((g,i)=>g+(meta_mktg[i]||0)+(other_mktg[i]||0)); // Google + Meta + Other
   // Revenue computed from ad-type-specific inputs
   let rev;
   if(adType==='CPS'){
@@ -2036,7 +2038,7 @@ function deriveActuals(a, adType){
     : Array(12).fill(0);
   return {
     paid_leads, google_leads, meta_leads, organic_leads:a.organic_leads,
-    google_mktg, meta_mktg, mktg_cost:mc2,
+    google_mktg, meta_mktg, other_mktg, mktg_cost:mc2,
     google_rev, meta_rev,
     ai_cost, ai_cost_q:qSum(ai_cost), ai_cost_fy:ai_cost.reduce((s,v)=>s+v,0),
     trig_leads:tl, rev, rev_calc, cc, gm:gmArr, gpm:gpmArr,
@@ -2356,7 +2358,7 @@ function newBrandRec(){
   return {
     google_leads:Array(12).fill(0),google_cpl:Array(12).fill(0),
     meta_leads:Array(12).fill(0),meta_cpl:Array(12).fill(0),
-    organic_leads:Array(12).fill(0),non_ms_leads:Array(12).fill(0),
+    organic_leads:Array(12).fill(0),non_ms_leads:Array(12).fill(0),other_mktg:Array(12).fill(0),
     cac:Array(12).fill(0),retails:Array(12).fill(0),
     cpl_rate:Array(12).fill(0),total_leads:Array(12).fill(0),
     seat_cost:Array(12).fill(0),seats:Array(12).fill(0),
@@ -2954,7 +2956,8 @@ function renderModal(recIdx){
       +compRow('Google Mktg Cost (Rs Lacs)',d.google_mktg,'cv-mktg',1)
       +inputRow('Meta Trigger CPL (Rs/Lead)','cpl-input','meta_cpl',aMcp,'1','')
       +compRow('Meta Mktg Cost (Rs Lacs)',d.meta_mktg,'cv-mktg',1)
-      +compRow('= Total Mktg Cost (G + M)',d.mktg_cost,'cv-mktg',1,tMktgM)
+      +inputRow('Other Mktg Spend (Rs Lacs)','','other_mktg',a.other_mktg||Array(12).fill(0),'0.01','Spend outside Google/Meta CPL: affiliate, spend with no leads')
+      +compRow('= Total Mktg Cost (G + M + Other)',d.mktg_cost,'cv-mktg',1,tMktgM)
       +ratioRow('Blended TCPL (Rs/Lead)',d.mktg_cost,d.paid_leads,100000,'cv-mktg',0);
 
   const aAiPLC=a.ai_per_lead_cost||Array(12).fill(0);
@@ -3081,7 +3084,7 @@ function onRevAdjCommentChange(input){
 function recomputeBrandTotals(recIdx,BRANDS){
   const a=ACTUALS[recIdx]; if(!a.brands)return;
   const get=(b,f,i)=>(+(a.brands[b]&&a.brands[b][f]&&a.brands[b][f][i])||0);
-  ['google_leads','meta_leads','organic_leads','non_ms_leads','retails','billed_retails','oem_sale','total_leads','seats','cc_seats','google_rev','meta_rev','google_abs_retails','meta_abs_retails','dms_retails','voc_retails','ai_leads_processed','rev_adj'].forEach(f=>{
+  ['google_leads','meta_leads','organic_leads','non_ms_leads','other_mktg','retails','billed_retails','oem_sale','total_leads','seats','cc_seats','google_rev','meta_rev','google_abs_retails','meta_abs_retails','dms_retails','voc_retails','ai_leads_processed','rev_adj'].forEach(f=>{
     a[f]=Array(12).fill(0).map((_,i)=>BRANDS.reduce((s,b)=>s+get(b,f,i),0));
   });
   const wtd=(f,wf)=>Array(12).fill(0).map((_,i)=>{const den=a[wf][i];return den>0?BRANDS.reduce((s,b)=>s+get(b,wf,i)*get(b,f,i),0)/den:0;});
@@ -3243,7 +3246,7 @@ function renderBajajModal(recIdx){
       +bInp('Google CPL (Rs)','cpl-input','google_cpl',br.google_cpl,'1',brand)
       +bCmp('Google Mktg (Lacs)',bd.google_mktg,'cv-mktg',1)
       +bInp('Meta CPL (Rs)','cpl-input','meta_cpl',br.meta_cpl,'1',brand)
-      +bCmp('Meta Mktg (Lacs)',bd.meta_mktg,'cv-mktg',1)
+      +bCmp('Meta Mktg (Lacs)',bd.meta_mktg,'cv-mktg',1)+bInp('Other Mktg (Rs Lacs)','','other_mktg',br.other_mktg||Array(12).fill(0),'0.01',brand)
       +bCmp('= Total Mktg',bd.mktg_cost,'cv-mktg',1)
       +bRatio('Blended TCPL (Rs/Lead)',bd.mktg_cost,bd.paid_leads,100000,'cv-mktg',0)
       +rev
@@ -3405,7 +3408,7 @@ function renderTVSModal(recIdx){
     const brDMS=sa(br.dms_retails),brVoC=sa(br.voc_retails);
     const brRetails=brDMS.map((d,i)=>d+brVoC[i]);
     const brCAC=sa(br.cac);
-    const brGLd=sa(br.google_leads),brMLd=sa(br.meta_leads),brOLd=sa(br.organic_leads),brNMS=sa(br.non_ms_leads);
+    const brGLd=sa(br.google_leads),brMLd=sa(br.meta_leads),brOLd=sa(br.organic_leads),brNMS=sa(br.non_ms_leads),brOth=sa(br.other_mktg);
     const brGCpl=sa(br.google_cpl),brMCpl=sa(br.meta_cpl);
     const brOvCr=sa(br.overall_cr_pct);
     const brGAbsR=sa(br.google_abs_retails),brMAbsR=sa(br.meta_abs_retails);
@@ -3416,7 +3419,7 @@ function renderTVSModal(recIdx){
     const trigLd=paidLd.map((p,i)=>p+brOLd[i]+brNMS[i]);
     const gMktg=brGLd.map((g,i)=>g*brGCpl[i]/100000);
     const mMktg=brMLd.map((m,i)=>m*brMCpl[i]/100000);
-    const mktgCost=gMktg.map((g,i)=>g+mMktg[i]);
+    const mktgCost=gMktg.map((g,i)=>g+mMktg[i]+brOth[i]);
     const brRev=brRetails.map((r,i)=>brCAC[i]*r/100000);
     const gRev=brGAbsR.map((r,i)=>r*brCAC[i]/100000);
     const mRev=brMAbsR.map((r,i)=>r*brCAC[i]/100000);
@@ -3443,7 +3446,8 @@ function renderTVSModal(recIdx){
     html+=bCmpR('Google Mktg Cost (Rs Lacs)',gMktg,'cv-mktg',1);
     html+=bInpR('Meta Trigger CPL (Rs/Lead)','cpl-input','meta_cpl',brMCpl,'1',brand,'');
     html+=bCmpR('Meta Mktg Cost (Rs Lacs)',mMktg,'cv-mktg',1);
-    html+=bCmpR('= Total Mktg Cost (G + M)',mktgCost,'cv-mktg',1);
+    html+=bInpR('Other Mktg Spend (Rs Lacs)','','other_mktg',brOth,'0.01',brand,'Spend outside Google/Meta CPL');
+    html+=bCmpR('= Total Mktg Cost (G + M + Other)',mktgCost,'cv-mktg',1);
     html+=bRatioR('Blended TCPL (Rs/Lead)',mktgCost,paidLd,100000,'cv-mktg',0);
     html+=sec('── REVENUE (CPS: CAC × Retails) ──');
     html+=bInpR('CAC — Rate Charged (Rs/Retail)','','cac',brCAC,'1',brand,'Revenue driver');
@@ -3659,7 +3663,7 @@ function renderREModal(recIdx){
         +bInp('Google CPL (Rs)','cpl-input','google_cpl',br.google_cpl,'1',brand)
         +bCmp('Google Mktg (Lacs)',bd.google_mktg,'cv-mktg',1)
         +bInp('Meta CPL (Rs)','cpl-input','meta_cpl',br.meta_cpl,'1',brand)
-        +bCmp('Meta Mktg (Lacs)',bd.meta_mktg,'cv-mktg',1)
+        +bCmp('Meta Mktg (Lacs)',bd.meta_mktg,'cv-mktg',1)+bInp('Other Mktg (Rs Lacs)','','other_mktg',br.other_mktg||Array(12).fill(0),'0.01',brand)
         +bCmp('= Total Mktg',bd.mktg_cost,'cv-mktg',1)
         +bRatio('Blended TCPL (Rs/Lead)',bd.mktg_cost,bd.paid_leads,100000,'cv-mktg',0);
     return '<table class="pl-table" style="margin-bottom:14px"><thead>'+colHdrs()+'</thead><tbody>'
@@ -3848,7 +3852,7 @@ function renderHarleyModal(recIdx){
         +bInp('Google CPL (Rs)','cpl-input','google_cpl',br.google_cpl,'1',brand)
         +bCmp('Google Mktg (Lacs)',bd.google_mktg,'cv-mktg',1)
         +bInp('Meta CPL (Rs)','cpl-input','meta_cpl',br.meta_cpl,'1',brand)
-        +bCmp('Meta Mktg (Lacs)',bd.meta_mktg,'cv-mktg',1)
+        +bCmp('Meta Mktg (Lacs)',bd.meta_mktg,'cv-mktg',1)+bInp('Other Mktg (Rs Lacs)','','other_mktg',br.other_mktg||Array(12).fill(0),'0.01',brand)
         +bCmp('= Total Mktg',bd.mktg_cost,'cv-mktg',1)
         +bRatio('Blended TCPL (Rs/Lead)',bd.mktg_cost,bd.paid_leads,100000,'cv-mktg',0);
     return '<table class="pl-table" style="margin-bottom:14px"><thead>'+colHdrs()+'</thead><tbody>'
@@ -6279,7 +6283,7 @@ function _dailyBackupCheck(){
 
 // ── Version watcher — nudge users to hard-refresh when a new deploy is live ─
 function _startVersionWatch(){
-  if(!_fbDb || !DEPLOY_TIME || DEPLOY_TIME==='2026-12-14T12:55:15Z') return;
+  if(!_fbDb || !DEPLOY_TIME || DEPLOY_TIME==='2026-12-15T09:46:56Z') return;
   _fbDb.ref('meta/deployVersion').on('value', snap=>{
     const liveTs = snap.val();
     if(!liveTs) return;
